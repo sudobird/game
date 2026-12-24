@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101919" />
+    <meta name="description" content="Two people. One map. Get the package out." />
+    <title>Relay Heist — Scout & Runner</title>
+  </head>
+  <body>
+    <div id="app">
+      <section id="home" class="home-screen">
+        <nav class="topbar"><a class="wordmark" href="/" aria-label="Relay Heist home"><span class="mark">R</span><span>RELAY <b>HEIST</b></span></a><span class="build-tag"><i></i> LOCAL CO-OP PROTOTYPE</span></nav>
+        <main class="landing-grid">
+          <div class="landing-copy">
+            <div class="kicker"><span class="kicker-rule"></span> TWO PLAYERS · ONE CLEAN GETAWAY</div>
+            <h1>Eyes up.<br /><em>Move fast.</em></h1>
+            <p class="lede">One sees the whole floor. One sees the next few steps.<br />Talk your way to the package. Get out together.</p>
+            <div class="role-preview">
+              <article class="role-card scout-card"><div class="role-icon scout-icon">⌖</div><div><small>THE SCOUT</small><strong>See the whole map.</strong><span>Call routes. Track patrols.</span></div><span class="card-number">01</span></article>
+              <article class="role-card runner-card"><div class="role-icon runner-icon">↗</div><div><small>THE RUNNER</small><strong>Make the move.</strong><span>Find the package. Reach the exit.</span></div><span class="card-number">02</span></article>
+            </div>
+          </div>
+          <aside class="room-panel">
+            <div class="panel-heading"><span class="live-pip"></span><div><strong>Start a private run</strong><small>Invite one person. No account needed.</small></div></div>
+            <label class="field-label" for="nickname">YOUR CALLSIGN</label>
+            <input id="nickname" class="text-field" maxlength="18" placeholder="e.g. Night Owl" value="Scout" />
+            <label class="field-label" for="role">YOUR ROLE</label>
+            <select id="role" class="text-field select-field"><option value="scout">Scout — full map & comms</option><option value="runner">Runner — controls the agent</option></select>
+            <button id="create-room" class="primary-button">CREATE ROOM <span>↗</span></button>
+            <div class="divider"><span></span><i>OR JOIN YOUR PARTNER</i><span></span></div>
+            <label class="field-label" for="room-code">ROOM CODE</label>
+            <div class="join-row"><input id="room-code" class="text-field code-field" maxlength="5" placeholder="ABCDE" autocomplete="off" /><button id="join-room" class="secondary-button">JOIN</button></div>
+            <div id="home-error" class="error-line" role="status"></div>
+            <div class="local-note"><span>↗</span> For same-machine testing, open this page in two tabs.</div>
+          </aside>
+        </main>
+        <footer class="landing-footer"><span>COMMS ARE YOUR SUPERPOWER</span><span>BUILD 001 <b>·</b> CITY ARCHIVE</span></footer>
+      </section>
+
+      <section id="lobby" class="lobby-screen hidden">
+        <nav class="topbar"><a class="wordmark" href="/" aria-label="Relay Heist home"><span class="mark">R</span><span>RELAY <b>HEIST</b></span></a><button id="leave-lobby" class="text-button">LEAVE ROOM</button></nav>
+        <main class="lobby-content">
+          <div class="kicker"><span class="kicker-rule"></span> PRIVATE OPERATION</div>
+          <h1 class="lobby-title">Get your<br /><em>partner in.</em></h1>
+          <div class="code-card"><div><small>ROOM CODE</small><strong id="lobby-code">-----</strong></div><button id="copy-code" class="copy-button">COPY CODE</button></div>
+          <div id="slot-list" class="slot-list"></div>
+          <p id="lobby-status" class="lobby-status">Waiting for your partner to join…</p>
+          <button id="start-mission" class="primary-button large-button" disabled>START THE RUN <span>↗</span></button>
+          <p class="lobby-tip">One Scout + one Runner. Call each other on Meet or phone if you like; quick pings are here too.</p>
+        </main>
+      </section>
+
+      <section id="game" class="game-screen hidden">
+        <header class="game-header">
+          <a class="wordmark game-wordmark" href="/" aria-label="Relay Heist home"><span class="mark">R</span><span>RELAY <b>HEIST</b></span></a>
+          <div class="mission-title"><small>LIVE OPERATION</small><strong>THE ARCHIVE JOB</strong></div>
+          <div class="clock-wrap"><span id="alarm-dot" class="alarm-dot"></span><span id="phase-label">WAITING FOR TEAM</span><strong id="clock">01:30</strong></div>
+          <div class="header-actions"><div class="room-chip">ROOM <b id="game-code">-----</b></div><button id="leave-game" class="leave-button">LEAVE</button></div>
+        </header>
+        <div class="game-layout">
+          <aside class="brief-panel">
+            <div class="player-heading"><div id="role-symbol" class="player-symbol">⌖</div><div><small id="role-label">SCOUT VIEW</small><strong id="player-name">Scout</strong></div></div>
+            <div class="team-panel"><div class="panel-kicker">YOUR CREW <span>01 / 02</span></div><div id="player-list" class="player-list"></div></div>
+            <div class="objective-card"><div class="panel-kicker">OBJECTIVE</div><div id="step-key" class="objective-line"><span class="objective-icon key-icon">▰</span><span>Find the blue keycard</span></div><div id="step-door" class="objective-line"><span class="objective-icon door-icon">▥</span><span>Unlock the shutter · E</span></div><div id="step-package" class="objective-line"><span class="objective-icon package-icon">◆</span><span id="objective-text">Collect the archive package</span></div><div id="step-exit" class="objective-line"><span class="objective-icon exit-icon">↗</span><span>Bring it to the exit</span></div></div>
+            <div id="role-instructions" class="instruction-card"></div>
+            <div class="alarm-panel"><div class="alarm-head"><span class="panel-kicker">SECURITY ALERT</span><b id="alarm-text">LOW</b></div><div class="alarm-track"><i id="alarm-fill"></i></div><small id="alarm-hint">Stay out of sight. Sprinting makes noise.</small></div>
+          </aside>
+
+          <main class="map-panel">
+            <div class="map-topline"><div><span class="map-live"></span><span id="map-view-title">SCOUT · FULL FLOOR PLAN</span></div><div id="map-subtitle">LIVE POSITIONS · HAZARD ROUTES</div></div>
+            <div class="map-stage"><canvas id="map-canvas" aria-label="Heist map"></canvas><div id="map-overlay" class="map-overlay hidden"></div></div>
+            <div class="map-legend"><span><i class="legend-dot runner-dot"></i>RUNNER</span><span><i class="legend-dot guard-dot"></i>GUARD</span><span><i class="legend-cell guard-sight"></i>GUARD SIGHT</span><span><i class="legend-cell camera-sight"></i>CAMERA SIGHT</span><span><i class="legend-shape camera-dot"></i>CAMERA</span><span><i class="legend-shape keycard-dot"></i>KEYCARD</span><span><i class="legend-shape door-dot"></i>SHUTTER</span><span><i class="legend-shape package-dot"></i>PACKAGE</span><span><i class="legend-shape exit-dot"></i>EXIT</span><span id="map-hint" class="map-hint">CLICK A TILE TO SEND A WAYPOINT</span></div>
+          </main>
+
+          <aside class="comms-panel">
+            <div class="comms-header"><div><span class="panel-kicker">TEAM CHANNEL</span><strong>Scout ↔ Runner</strong></div><span class="secure-tag"><i></i> PRIVATE</span></div>
+            <div id="message-list" class="message-list" aria-live="polite"></div>
+            <div id="scout-tools" class="scout-tools">
+              <div class="panel-kicker">QUICK CALLOUTS</div>
+              <div class="callout-grid"><button data-ping="GO" class="callout go">↗ <span>GO</span></button><button data-ping="WAIT" class="callout wait">Ⅱ <span>WAIT</span></button><button data-ping="GUARD LEFT" class="callout warn">← <span>GUARD LEFT</span></button><button data-ping="CAMERA CLEAR" class="callout camera-call">◌ <span>CAMERA CLEAR</span></button></div>
+              <p class="comms-note">Tap the map to mark a waypoint for your runner.</p>
+            </div>
+            <form id="chat-form" class="chat-form"><input id="chat-input" maxlength="90" placeholder="Say something…" aria-label="Team message" /><button aria-label="Send message">↑</button></form>
+            <div class="voice-note"><span>◉</span> Voice call outside the game? Totally fine.</div>
+          </aside>
+        </div>
+        <div id="game-toast" class="game-toast hidden"></div>
+        <div id="result-overlay" class="result-overlay hidden"><div class="result-card"><div class="kicker"><span class="kicker-rule"></span> OPERATION COMPLETE</div><h2 id="result-title">CLEAN GETAWAY</h2><p id="result-copy">You got the package out.</p><button id="play-again" class="primary-button">RUN IT AGAIN <span>↗</span></button><button id="back-home" class="text-button">LEAVE ROOM</button></div></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

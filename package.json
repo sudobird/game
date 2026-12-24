@@ -1,0 +1,25 @@
+{
+  "name": "relay-heist",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "concurrently -k -n GAME,WEB -c magenta,cyan \"npm:server\" \"npm:client\"",
+    "server": "node server/index.js",
+    "client": "vite --host 0.0.0.0 --port 5174 --strictPort",
+    "serve": "node server/index.js",
+    "build": "vite build",
+    "check": "node --check server/index.js && node --check src/main.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "vite": "^6.4.1"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "fsevents@2.3.3": true
+  }
+}
