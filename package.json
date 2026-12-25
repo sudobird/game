@@ -1,17 +1,23 @@
 {
-  "name": "relay-heist",
+  "name": "river-raft",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "concurrently -k -n GAME,WEB -c magenta,cyan \"npm:server\" \"npm:client\"",
+    "start": "npm run start:river",
+    "start:river": "concurrently -k -n SOCKETS,WEB -c magenta,cyan \"npm:server\" \"npm:river-client\"",
+    "river-client": "vite games/river-raft/client --host 0.0.0.0 --port 5174 --strictPort",
+    "start:heist": "concurrently -k -n GAME,WEB -c magenta,cyan \"npm:server\" \"npm:client\"",
     "server": "node server/index.js",
     "client": "vite --host 0.0.0.0 --port 5174 --strictPort",
     "serve": "node server/index.js",
-    "build": "vite build",
-    "check": "node --check server/index.js && node --check src/main.js"
+    "build": "vite build games/river-raft/client --outDir ../../../dist --emptyOutDir",
+    "build:heist": "vite build --outDir dist-heist --emptyOutDir",
+    "check": "node --check server/index.js && node --check server/river-rooms.js && node --check src/main.js && node --check games/river-raft/physics.js && node --check games/river-raft/client/main.js && node --check games/river-raft/shared/course.js"
   },
   "dependencies": {
+    "phaser": "^4.3.0",
+    "planck": "^1.5.1",
     "ws": "^8.18.3"
   },
   "devDependencies": {

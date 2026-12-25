@@ -4,6 +4,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
+import { attachRiverRooms } from './river-rooms.js';
 
 const PORT = Number(process.env.PORT || process.env.GAME_PORT || 2567);
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -400,11 +401,12 @@ const server = createServer((request, response) => {
     return;
   }
   response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-  response.end('Relay Heist game server is running. Open the Vite page to play.');
+  response.end('Game websocket server is running. Open the Vite page to play.');
 });
 const wss = new WebSocketServer({ server, maxPayload: 2048, perMessageDeflate: false });
+attachRiverRooms(wss);
 wss.on('connection', (socket) => {
-  send(socket, { type: 'hello', text: 'Connected to Relay Heist.' });
+  send(socket, { type: 'hello', text: 'Connected to the game server.' });
   socket.on('message', (raw) => handleMessage(socket, raw));
   socket.on('close', () => {
     const room = sockets.get(socket); sockets.delete(socket);

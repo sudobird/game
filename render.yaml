@@ -1,8 +1,9 @@
 services:
   - type: web
-    name: relay-heist
+    name: river-raft
     runtime: node
     plan: free
+    autoDeployTrigger: commit
     buildCommand: npm ci && npm run build
     startCommand: npm run serve
     healthCheckPath: /

@@ -1,0 +1,76 @@
+// Hand-built downhill course. Coordinates use x right / y down.
+// The centerline stays open and non-self-crossing; the broad reversals create
+// two U-turns and an oxbow-like looping meander without an accidental shortcut.
+export const COURSE = {
+  width: 1600,
+  height: 2420,
+  riverWidth: 300,
+  start: { x: 600, y: 90, angle: Math.PI / 2 },
+  finish: { x: 1020, y: 2180, radius: 72 },
+  centerline: [
+    { x: 600, y: 90 },
+    { x: 600, y: 250 },
+    { x: 690, y: 350 },
+    { x: 920, y: 390 },
+    { x: 1080, y: 500 },
+    { x: 1120, y: 650 },
+    { x: 1060, y: 790 },
+    { x: 900, y: 880 },
+    { x: 680, y: 900 },
+    { x: 470, y: 860 },
+    { x: 320, y: 900 },
+    { x: 250, y: 1040 },
+    { x: 270, y: 1200 },
+    { x: 390, y: 1330 },
+    { x: 590, y: 1400 },
+    { x: 800, y: 1400 },
+    { x: 990, y: 1350 },
+    { x: 1130, y: 1420 },
+    { x: 1190, y: 1570 },
+    { x: 1160, y: 1730 },
+    { x: 1050, y: 1860 },
+    { x: 880, y: 1930 },
+    { x: 670, y: 1940 },
+    { x: 470, y: 1900 },
+    { x: 330, y: 1940 },
+    { x: 270, y: 2070 },
+    { x: 340, y: 2200 },
+    { x: 520, y: 2290 },
+    { x: 760, y: 2310 },
+    { x: 930, y: 2260 },
+    { x: 1020, y: 2180 },
+  ],
+  // Hazards sit off the centerline so each has a visible passable side.
+  // Planks are cross-current barriers: they leave a narrow but usable gap and
+  // hit the raft off-centre, so a sloppy approach can spin the crew around.
+  hazards: [
+    { id: 'amber-buoy', x: 820, y: 430, radius: 34, kind: 'bumper' },
+    { id: 'split-rock', x: 1110, y: 565, radius: 42, kind: 'rock' },
+    { id: 'driftwood', x: 970, y: 835, radius: 36, kind: 'bumper' },
+    { id: 'needle-rock', x: 410, y: 875, radius: 38, kind: 'rock' },
+    { id: 'shore-buoy', x: 325, y: 1080, radius: 34, kind: 'bumper' },
+    { id: 'whitewater-rock', x: 720, y: 1360, radius: 42, kind: 'rock' },
+    { id: 'red-buoy', x: 1150, y: 1510, radius: 36, kind: 'bumper' },
+    { id: 'narrows-rock', x: 1080, y: 1800, radius: 40, kind: 'rock' },
+    { id: 'last-buoy', x: 590, y: 1915, radius: 34, kind: 'bumper' },
+    { id: 'finish-rock', x: 920, y: 2220, radius: 42, kind: 'rock' },
+    { id: 'upper-plank', x: 744, y: 310, length: 164, thickness: 24, angle: 2.35, kind: 'plank' },
+    { id: 'bend-plank', x: 1080, y: 690, length: 170, thickness: 25, angle: 1.95, kind: 'plank' },
+    { id: 'oxbow-plank', x: 490, y: 1330, length: 164, thickness: 24, angle: 1.90, kind: 'plank' },
+    { id: 'backwash-plank', x: 1045, y: 1888, length: 174, thickness: 25, angle: 1.20, kind: 'plank' },
+  ],
+  rapids: [
+    { x: 1040, y: 520, radius: 150, push: 0.56, angle: 1.05 },
+    { x: 350, y: 1010, radius: 180, push: 0.62, angle: 2.55 },
+    { x: 820, y: 1390, radius: 165, push: 0.66, angle: -0.18 },
+    { x: 1090, y: 1700, radius: 170, push: 0.60, angle: 2.9 },
+  ],
+  // Only these short shelves open into a true pit. The crew has to drift
+  // almost a full raft-width beyond the channel before one claims the boat.
+  pitZones: [
+    { start: 0.29, end: 0.35, side: 'right' },
+    { start: 0.48, end: 0.54, side: 'left' },
+    { start: 0.68, end: 0.74, side: 'right' },
+    { start: 0.84, end: 0.90, side: 'left' },
+  ],
+};

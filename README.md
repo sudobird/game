@@ -1,61 +1,46 @@
-# Relay Heist
+# River Raft
 
-A browser-based, two-player co-op prototype. One person is the **Scout** and sees the full floor plan, the guard's randomized patrol route, and exact watched tiles. The other is the **Runner**, sees nearby tiles through fog of war, and controls the agent with the arrow keys. Find the blue keycard, unlock the bright amber security shutter with E, collect the archive package and return it to the exit before the timer or security alert runs out.
+A browser-based co-op physics game. A room admin chooses three to six inward-facing raft thrusters, names each one, assigns every thruster to a connected player, and assigns its arrow key. The server runs the shared Planck simulation and streams the same raft state to every player.
 
-## Run locally
-
-Install dependencies once, then start the browser UI and local game server together:
+## Run the raft locally
 
 ```sh
 npm install
 npm start
 ```
 
-Open `http://localhost:5174`.
+Open `http://localhost:5174`. Create a room and share the invite link or room code. Once players join, the admin can configure three to six named thrusters, assign each to a player, and set an arrow key. The race stays locked until every thruster has a player and key. A player can operate up to four thrusters, with each arrow key used once per player. Hold the assigned key to thrust; release it to drift.
 
-## Host a free playtest on Render
+The local Vite client uses the websocket server on port `2567`. `npm start` starts both processes.
 
-The included `render.yaml` creates one free web service. It builds the browser UI and serves it from the same Node process as the WebSocket game server, using Render's `PORT` and HTTPS/WSS automatically. Render provides a free `onrender.com` address; free services can sleep when idle, so the first visit after inactivity may take about a minute to wake.
+## Run Relay Heist
 
-1. Push this project to a GitHub repository.
-2. In Render, choose **New → Blueprint**, connect that repository, and deploy the `render.yaml` blueprint.
-3. Open the generated `onrender.com` URL and share it with your friend.
+The earlier game remains in the repository and can still be played locally:
 
-The room state is kept in server memory, so an app restart or deploy ends any active game. No account or database is required for a private room playtest.
+```sh
+npm run start:heist
+```
 
-## Test with two players on the same computer
+Open `http://localhost:5174`. Relay Heist uses the local Node WebSocket server on port `2567`.
 
-1. Open `http://localhost:5174` in a browser tab, choose **Scout**, and create a room.
-2. Open the same address in a second tab, choose **Runner**, enter the five-character room code, and join.
-3. Start the run from the lobby. The tabs make separate WebSocket connections to the same local game server, so they act as two players.
+## Project layout
 
-For the intended communication test, talk through Google Meet, a phone call, or another app. The game also has quick Scout callouts and short text messages; voice is not built into the prototype.
+- `games/river-raft/client/` — Phaser screen, room setup, controls and rendering
+- `games/river-raft/physics.js` — authoritative Planck boat, current, bank and hazard simulation
+- `games/river-raft/shared/course.js` — river centerline and hazard placement
+- `server/river-rooms.js` — raft room, admin configuration, input validation and state broadcasts
+- `src/`, the rest of `server/`, and root `index.html` — Relay Heist
 
-## Controls
+## Render deployment
 
-- **Arrow keys:** Runner movement
-- **Shift + arrow key:** Sprint; faster, but raises the security alert
-- **E:** Use the keycard when standing next to the locked shutter
-- **Scout:** Click a map tile to send a waypoint, or use the quick callouts
-
-## What's included
-
-- Private five-character rooms with one Scout and one Runner
-- Different Scout and Runner map views; Runner visibility is revealed as they explore
-- Exact square tiles watched by the guard and camera, with walls blocking both sightlines
-- Guard has randomized patrol routes and investigates sprint noise; a rising alarm increases guard sight range
-- Camera changes direction and sweep timing unpredictably; camera sightings build a persistent alarm
-- The bright amber shutter is a required chokepoint; collect the keycard and press E next to it before the package can be picked up
-- Team callouts, waypoints and text messages
-- Replay and leave-room flow
-
-Room state lives in server memory and is removed when both players leave or the server stops. Accounts, persistence, public matchmaking, voice chat and multiple teams are intentionally out of this first prototype.
+`render.yaml` is configured to deploy River Raft as a free Render web service. The build writes the production client into `dist/`; the Node server serves the client and websocket rooms on Render's `PORT`. Room state lives in server memory, so active rooms end if the service restarts. Free services may sleep while idle and take about a minute to wake on the next visit.
 
 ## Useful commands
 
 ```sh
-npm start       # UI and local game server
-npm run serve   # production server (after npm run build)
-npm run build   # production build of the browser UI
-npm run check   # syntax check for the browser and server entry points
+npm start            # River Raft client and websocket server
+npm run start:heist  # Relay Heist client and WebSocket server
+npm run build        # River Raft production client
+npm run serve        # serve the built client on the deployment port
+npm run check        # syntax checks for both games
 ```

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#102020" />
+    <title>Fart Raft · Crew Run</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Fart Raft home"><span class="brand-mark">≈</span><span>FART <b>RAFT</b></span></a>
+        <div class="top-note"><i></i> ONLINE ROOM · REAL-TIME CREW</div>
+      </header>
+
+      <section class="game-layout">
+        <aside class="side-panel left-panel">
+          <div class="section-label">THE RUN</div>
+          <h1>Keep your<br /><em>butts</em> in sync.</h1>
+          <p class="intro">A round raft. A crooked river. Each crew member fires a tiny rocket from their seat. Pick your moments or spin into the rocks.</p>
+
+          <div class="crew-panel">
+            <div class="section-label">CREW STATUS</div>
+            <div id="crew-list" class="crew-list">
+              <div class="crew-row"><i class="crew-light mint"></i><span>WAITING FOR CREW</span></div>
+            </div>
+          </div>
+
+          <div class="readouts">
+            <div class="readout"><small>BOAT SPEED</small><strong id="speed-value">0.0</strong><span>m/s</span></div>
+            <div class="readout"><small>RIVER RUN</small><strong id="progress-value">0%</strong><span>to finish</span></div>
+          </div>
+
+          <div class="hint-card"><span class="hint-icon">↗</span><div><b>THRUST SMART</b><p>Line up for each plank gap. Bank bumps are recoverable; only marked side pits sink you after the whole raft slides off the channel.</p></div></div>
+        </aside>
+
+        <section class="playfield" aria-label="River game">
+          <div class="playfield-head"><div><span class="live-dot"></span><span id="run-label">READY AT THE PUT-IN</span></div><span id="direction-label">FLOW ↓</span></div>
+          <div id="game-container" class="game-container"></div>
+          <div class="playfield-foot">
+            <span><i class="legend-dot current-dot"></i> CURRENT</span>
+            <span><i class="legend-dot bumper-dot"></i> BUMPER</span>
+            <span><i class="legend-dot hazard-dot"></i> ROCK</span>
+            <span class="course-note">FOLLOW THE CHANNEL · AVOID THE TEETH</span>
+          </div>
+        </section>
+
+        <aside class="side-panel right-panel">
+          <div class="section-label">THRUST CONTROLS</div>
+          <h2>One button<br />each.</h2>
+          <p class="control-copy">Press and hold to thrust. Let go to drift. Rocks wreck you; marked lava pits need a full slide off the channel to sink you.</p>
+          <div class="key-list" id="key-list">
+            <div class="key-row"><span class="key-cap">SPACE</span><span>CREW 1</span><i class="key-state"></i></div>
+            <div class="key-row"><span class="key-cap">A</span><span>CREW 2</span><i class="key-state"></i></div>
+            <div class="key-row third-key hidden"><span class="key-cap">L</span><span>CREW 3</span><i class="key-state"></i></div>
+          </div>
+          <div class="action-row">
+            <button id="reset-button" class="quiet-button" type="button">RESET RUN</button>
+          </div>
+          <div class="safety-note"><span>NOTE</span> This is an arcade physics test. The river wins ties.</div>
+        </aside>
+      </section>
+
+      <div id="start-overlay" class="modal-backdrop">
+        <section class="modal-card start-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <div class="modal-kicker"><i></i> RAFT ROOM · ONLINE</div>
+          <h2 id="modal-title">Get the<br /><em>crew together.</em></h2>
+          <p>Create a room and invite your crew, or enter an invite code to join a race.</p>
+          <label class="field-label" for="player-name">YOUR NAME</label>
+          <input id="player-name" class="text-field" maxlength="22" autocomplete="nickname" placeholder="e.g. River Captain" />
+          <button id="create-room" class="start-button" type="button">CREATE ROOM <span>↗</span></button>
+          <div class="join-divider"><span>OR JOIN A ROOM</span></div>
+          <div class="join-row"><input id="room-code-input" class="text-field code-field" maxlength="6" autocomplete="off" placeholder="ROOM CODE" /><button id="join-room" class="quiet-button" type="button">JOIN</button></div>
+          <p id="entry-error" class="form-error" aria-live="polite"></p>
+          <small class="modal-foot">THE ADMIN SETS THE THRUSTERS, NAMES, OWNERS, AND KEYS</small>
+        </section>
+      </div>
+
+      <div id="lobby-overlay" class="modal-backdrop hidden">
+        <section class="modal-card lobby-card" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+          <div class="lobby-heading">
+            <div><div class="modal-kicker"><i></i> ROOM <b id="room-code-label">------</b></div><h2 id="lobby-title">Crew<br /><em>check-in.</em></h2></div>
+            <button id="leave-room" class="quiet-button" type="button">LEAVE ROOM</button>
+          </div>
+          <div class="invite-row"><span id="invite-link">Invite link will appear here</span><button id="copy-invite" class="quiet-button" type="button">COPY INVITE</button></div>
+          <div class="lobby-grid">
+            <section class="lobby-section"><div class="section-label">PLAYERS IN ROOM</div><div id="room-players" class="room-players"></div><p class="lobby-note">Tell the admin which thrusters and arrow keys you want to control.</p></section>
+            <section id="admin-controls" class="lobby-section hidden">
+              <div class="config-heading"><div class="section-label">ADMIN · THRUSTER CONFIG</div><label class="count-field">COUNT <select id="thruster-count"><option>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
+              <div class="config-head"><span>NAME</span><span>PLAYER</span><span>KEY</span></div>
+              <div id="thruster-config" class="thruster-config"></div>
+              <p class="lobby-note">Every thruster needs an owner and a unique arrow key per player. Each player can control up to 4.</p>
+              <button id="start-race" class="start-button" type="button">START RACE <span>↗</span></button>
+            </section>
+            <section id="waiting-panel" class="lobby-section waiting-panel hidden"><div class="section-label">WAITING FOR ADMIN</div><p>The admin is naming thrusters, assigning players, and setting the controls. The race starts when setup is complete.</p><div id="my-assignments" class="my-assignments"></div></section>
+          </div>
+          <p id="room-error" class="form-error" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <div id="finish-overlay" class="modal-backdrop hidden">
+        <section class="modal-card finish-card" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+          <div class="modal-kicker"><i></i> DOWNSTREAM
+          </div>
+          <h2 id="finish-title">Run<br /><em>complete.</em></h2>
+          <p id="finish-copy">The crew reached the finish.</p>
+          <button id="again-button" class="start-button" type="button">RUN IT AGAIN <span>↗</span></button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
