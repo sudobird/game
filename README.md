@@ -1,6 +1,6 @@
 # River Raft
 
-A browser-based co-op physics game. A room admin chooses three to six inward-facing raft thrusters, names each one, assigns every thruster to a connected player, and assigns its arrow key. The server runs the shared Planck simulation and streams the same raft state to every player.
+A browser-based co-op physics game. A room admin chooses three to six inward-facing raft thrusters, names each one, assigns every thruster to a connected player, and assigns its arrow key. The admin also chooses full current or rapids-only current and a two-to-five-minute race timer. The server runs the shared Planck simulation and streams the same raft state to every player.
 
 ## Run the raft locally
 
@@ -9,7 +9,7 @@ npm install
 npm start
 ```
 
-Open `http://localhost:5174`. Create a room and share the invite link or room code. Once players join, the admin can configure three to six named thrusters, assign each to a player, and set an arrow key. The race stays locked until every thruster has a player and key. A player can operate up to four thrusters, with each arrow key used once per player. Hold the assigned key to thrust; release it to drift.
+Open `http://localhost:5174`. Create a room and share the invite link or room code. Once players join, the admin can configure three to six named thrusters, assign each to a player, and set an arrow key. The race stays locked until every thruster has a player and key. A player can operate up to four thrusters, with each arrow key used once per player. Hold the assigned key to thrust; release it to drift. Rapids-only mode disables ordinary river drift and yaw, leaving thrust in control outside marked rapids. Rocks wreck the raft, backwash jets push it upstream, and the countdown ends the race when time runs out. A course map is available in the lobby or directly at `http://localhost:5174/?preview=1`.
 
 The local Vite client uses the websocket server on port `2567`. `npm start` starts both processes.
 

@@ -24,6 +24,7 @@ function roomView(room) {
       code: room.code,
       phase: room.phase,
       adminId: room.adminId,
+      settings: room.settings,
       players: [...room.players.values()].map(({ id, name }) => ({ id, name, admin: id === room.adminId })),
       thrusters: room.thrusters,
     },
@@ -54,6 +55,7 @@ function createRoom(socket, name) {
     adminId: id,
     players: new Map([[id, player]]),
     phase: 'lobby',
+    settings: { flowMode: 'full', timeLimit: 180 },
     thrusters: Array.from({ length: 3 }, (_, index) => ({ id: String(index), name: `Thruster ${index + 1}`, ownerId: null, key: null })),
     simulation: null,
     lastTick: Date.now(),
@@ -93,6 +95,12 @@ function configure(room, payload) {
       key,
     };
   });
+  if (payload.settings) {
+    room.settings = {
+      flowMode: payload.settings.flowMode === 'rapids-only' ? 'rapids-only' : 'full',
+      timeLimit: [120, 180, 240, 300].includes(Number(payload.settings.timeLimit)) ? Number(payload.settings.timeLimit) : room.settings.timeLimit,
+    };
+  }
   broadcast(room);
 }
 
@@ -118,7 +126,7 @@ function startError(room) {
 function start(room) {
   const invalid = startError(room);
   if (invalid) return invalid;
-  room.simulation = createSimulation(room.thrusters.length);
+  room.simulation = createSimulation(room.thrusters.length, room.settings);
   room.phase = 'running';
   room.lastTick = Date.now();
   room.lastBroadcast = 0;

@@ -9,7 +9,7 @@ const MAX_SPEED = 4.1;
 const THRUST_FORCE = 0.82;
 const WATER_RESPONSE = 0.74;
 const WATER_YAW = 0.032;
-const MIN_CREW = 2;
+const MIN_CREW = 3;
 const MAX_CREW = 6;
 
 const vec = (x, y) => planck.Vec2(x, y);
@@ -79,8 +79,10 @@ function makeBankLines() {
   return [left, right];
 }
 
-export function createSimulation(crewSize = MIN_CREW) {
+export function createSimulation(crewSize = MIN_CREW, options = {}) {
   const seats = clamp(Math.floor(crewSize), MIN_CREW, MAX_CREW);
+  const currentEnabled = options.flowMode !== 'rapids-only';
+  const timeLimitSeconds = clamp(Math.floor(Number(options.timeLimit) || 180), 60, 600);
   let world;
   let boat;
   let avatarState;
@@ -108,8 +110,8 @@ export function createSimulation(crewSize = MIN_CREW) {
         : planck.Circle(hazard.radius / SCALE);
       const fixture = body.createFixture(shape, {
         isSensor: false,
-        friction: hazard.kind === 'plank' ? 0.68 : 0.3,
-        restitution: dangerous ? 0.18 : hazard.kind === 'plank' ? 0.48 : 0.86,
+        friction: hazard.kind === 'plank' ? 0.68 : hazard.kind === 'backwash' ? 0.18 : 0.3,
+        restitution: dangerous ? 0.18 : hazard.kind === 'plank' ? 0.48 : hazard.kind === 'backwash' ? 0.96 : 0.86,
       });
       fixture.setUserData({ kind: hazard.kind, id: hazard.id });
       if (hazard.angle) body.setAngle(hazard.angle);
@@ -149,9 +151,18 @@ export function createSimulation(crewSize = MIN_CREW) {
       const a = contact.getFixtureA().getUserData();
       const b = contact.getFixtureB().getUserData();
       const hazard = (a?.kind ? a : null) || (b?.kind ? b : null);
+      const fixtureA = contact.getFixtureA();
+      const fixtureB = contact.getFixtureB();
+      const boatBody = fixtureA.getBody().getUserData()?.type === 'boat'
+        ? fixtureA.getBody()
+        : fixtureB.getBody().getUserData()?.type === 'boat' ? fixtureB.getBody() : null;
       if (hazard?.kind === 'rock' && status === 'running') {
         status = 'wrecked';
         avatarState.forEach((avatar) => { avatar.alive = false; avatar.thrusting = false; });
+      } else if (hazard?.kind === 'backwash' && boatBody && status === 'running') {
+        const sample = riverSample(screenPoint(boatBody.getPosition()));
+        const shove = vec(-sample.tangent.x * 0.24, -sample.tangent.y * 0.24);
+        boatBody.applyLinearImpulse(shove, boatBody.getWorldCenter(), true);
       }
     });
   }
@@ -166,9 +177,9 @@ export function createSimulation(crewSize = MIN_CREW) {
     const bankRatio = Math.abs(crossRiver) / (COURSE.riverWidth / 2);
     // The main chute is fast, but the water slackens at the lava edge. An
     // inward shear there makes riding the bank a poor substitute for steering.
-    const speed = 0.42 + (1 - clamp(bankRatio, 0, 1)) * 0.53;
+    const speed = currentEnabled ? 0.42 + (1 - clamp(bankRatio, 0, 1)) * 0.53 : 0;
     const side = Math.sign(crossRiver);
-    const edgeShear = side * clamp((bankRatio - 0.32) * 0.72, 0, 0.56);
+    const edgeShear = currentEnabled ? side * clamp((bankRatio - 0.32) * 0.72, 0, 0.56) : 0;
     let currentX = sample.tangent.x * speed - sample.tangent.y * edgeShear;
     let currentY = sample.tangent.y * speed + sample.tangent.x * edgeShear;
     let rapidPush = 0;
@@ -194,8 +205,11 @@ export function createSimulation(crewSize = MIN_CREW) {
 
     // The river bends turn the hull through a gentle current torque. Thrust itself never applies torque.
     const heading = vec(Math.cos(boat.getAngle()), Math.sin(boat.getAngle()));
-    const flowYaw = heading.x * sample.tangent.y - heading.y * sample.tangent.x;
-    boat.applyTorque(flowYaw * WATER_YAW - boat.getAngularVelocity() * 0.009, true);
+    const flowMagnitude = Math.hypot(currentX, currentY);
+    const flowYaw = flowMagnitude > 0
+      ? heading.x * (currentY / flowMagnitude) - heading.y * (currentX / flowMagnitude)
+      : 0;
+    boat.applyTorque(flowYaw * WATER_YAW * Math.min(1, flowMagnitude) - boat.getAngularVelocity() * 0.009, true);
     lastFlow = { x: currentX, y: currentY, strength: Math.hypot(currentX, currentY), rapid: rapidPush };
     progress = Math.max(progress, sample.progress);
 
@@ -236,6 +250,9 @@ export function createSimulation(crewSize = MIN_CREW) {
       if (status === 'running' && (progress >= 0.985 || finishDistance <= COURSE.finish.radius)) {
         status = 'finished';
         avatarState.forEach((avatar) => { avatar.thrusting = false; });
+      } else if (status === 'running' && elapsed >= timeLimitSeconds) {
+        status = 'timedout';
+        avatarState.forEach((avatar) => { avatar.alive = false; avatar.thrusting = false; });
       }
     }
   }
@@ -252,6 +269,9 @@ export function createSimulation(crewSize = MIN_CREW) {
       status,
       progress: Math.round(progress * 1000) / 10,
       elapsed,
+      timeLimit: timeLimitSeconds,
+      timeLeft: Math.max(0, timeLimitSeconds - elapsed),
+      flowMode: currentEnabled ? 'full' : 'rapids-only',
       boat: { x: position.x, y: position.y, angle: boat.getAngle(), vx: velocity.x * SCALE, vy: velocity.y * SCALE, angularVelocity: boat.getAngularVelocity() },
       avatars,
       hazards: hazardRecords.map(({ body, ...hazard }) => hazard),

@@ -20,7 +20,7 @@
         <aside class="side-panel left-panel">
           <div class="section-label">THE RUN</div>
           <h1>Keep your<br /><em>butts</em> in sync.</h1>
-          <p class="intro">A round raft. A crooked river. Each crew member fires a tiny rocket from their seat. Pick your moments or spin into the rocks.</p>
+          <p class="intro">A round raft and a long twisting river. Coordinate your thrusts through the whitewater, cross-planks, rocks, and upstream backwash jets.</p>
 
           <div class="crew-panel">
             <div class="section-label">CREW STATUS</div>
@@ -32,9 +32,10 @@
           <div class="readouts">
             <div class="readout"><small>BOAT SPEED</small><strong id="speed-value">0.0</strong><span>m/s</span></div>
             <div class="readout"><small>RIVER RUN</small><strong id="progress-value">0%</strong><span>to finish</span></div>
+            <div class="readout timer-readout"><small>TIME LEFT</small><strong id="timer-value">3:00</strong><span>race clock</span></div>
           </div>
 
-          <div class="hint-card"><span class="hint-icon">↗</span><div><b>THRUST SMART</b><p>Line up for each plank gap. Bank bumps are recoverable; only marked side pits sink you after the whole raft slides off the channel.</p></div></div>
+          <div class="hint-card"><span class="hint-icon">↗</span><div><b>THRUST SMART</b><p>Backwash rings shove you upstream. Bank bumps are recoverable; only marked side pits sink you after the whole raft slides off the channel.</p></div></div>
         </aside>
 
         <section class="playfield" aria-label="River game">
@@ -44,6 +45,7 @@
             <span><i class="legend-dot current-dot"></i> CURRENT</span>
             <span><i class="legend-dot bumper-dot"></i> BUMPER</span>
             <span><i class="legend-dot hazard-dot"></i> ROCK</span>
+            <span><i class="legend-dot backwash-dot"></i> BACKWASH</span>
             <span class="course-note">FOLLOW THE CHANNEL · AVOID THE TEETH</span>
           </div>
         </section>
@@ -51,7 +53,7 @@
         <aside class="side-panel right-panel">
           <div class="section-label">THRUST CONTROLS</div>
           <h2>One button<br />each.</h2>
-          <p class="control-copy">Press and hold to thrust. Let go to drift. Rocks wreck you; marked lava pits need a full slide off the channel to sink you.</p>
+          <p class="control-copy">Hold your assigned arrow key to thrust. In rapids-only mode, your crew controls all movement outside the rapids. Beat the countdown.</p>
           <div class="key-list" id="key-list">
             <div class="key-row"><span class="key-cap">SPACE</span><span>CREW 1</span><i class="key-state"></i></div>
             <div class="key-row"><span class="key-cap">A</span><span>CREW 2</span><i class="key-state"></i></div>
@@ -74,6 +76,7 @@
           <button id="create-room" class="start-button" type="button">CREATE ROOM <span>↗</span></button>
           <div class="join-divider"><span>OR JOIN A ROOM</span></div>
           <div class="join-row"><input id="room-code-input" class="text-field code-field" maxlength="6" autocomplete="off" placeholder="ROOM CODE" /><button id="join-room" class="quiet-button" type="button">JOIN</button></div>
+          <button id="entry-preview" class="quiet-button preview-entry-button" type="button">PREVIEW THE RIVER COURSE</button>
           <p id="entry-error" class="form-error" aria-live="polite"></p>
           <small class="modal-foot">THE ADMIN SETS THE THRUSTERS, NAMES, OWNERS, AND KEYS</small>
         </section>
@@ -88,8 +91,13 @@
           <div class="invite-row"><span id="invite-link">Invite link will appear here</span><button id="copy-invite" class="quiet-button" type="button">COPY INVITE</button></div>
           <div class="lobby-grid">
             <section class="lobby-section"><div class="section-label">PLAYERS IN ROOM</div><div id="room-players" class="room-players"></div><p class="lobby-note">Tell the admin which thrusters and arrow keys you want to control.</p></section>
+            <section class="lobby-section preview-section"><div class="preview-heading"><div class="section-label">COURSE PREVIEW</div><button id="open-preview" class="quiet-button" type="button">EXPAND</button></div><canvas id="course-preview" aria-label="Full river course preview"></canvas><div class="preview-legend"><span>○ RAPIDS</span><span>✦ BACKWASH</span><span>▰ PLANK</span><span>● ROCK</span></div></section>
             <section id="admin-controls" class="lobby-section hidden">
               <div class="config-heading"><div class="section-label">ADMIN · THRUSTER CONFIG</div><label class="count-field">COUNT <select id="thruster-count"><option>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
+              <div class="race-settings">
+                <label>WATER CURRENT<select id="flow-mode"><option value="full">FULL CURRENT</option><option value="rapids-only">RAPIDS ONLY · THRUST STEERS</option></select></label>
+                <label>RACE TIMER<select id="time-limit"><option value="120">2 MIN</option><option value="180" selected>3 MIN</option><option value="240">4 MIN</option><option value="300">5 MIN</option></select></label>
+              </div>
               <div class="config-head"><span>NAME</span><span>PLAYER</span><span>KEY</span></div>
               <div id="thruster-config" class="thruster-config"></div>
               <p class="lobby-note">Every thruster needs an owner and a unique arrow key per player. Each player can control up to 4.</p>
@@ -98,6 +106,14 @@
             <section id="waiting-panel" class="lobby-section waiting-panel hidden"><div class="section-label">WAITING FOR ADMIN</div><p>The admin is naming thrusters, assigning players, and setting the controls. The race starts when setup is complete.</p><div id="my-assignments" class="my-assignments"></div></section>
           </div>
           <p id="room-error" class="form-error" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <div id="preview-overlay" class="modal-backdrop hidden preview-backdrop">
+        <section class="modal-card preview-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+          <div class="preview-modal-heading"><div><div class="modal-kicker"><i></i> THE LONG RUN</div><h2 id="preview-title">Course<br /><em>preview.</em></h2></div><button id="close-preview" class="quiet-button" type="button">BACK TO LOBBY</button></div>
+          <canvas id="course-preview-large" aria-label="Expanded river course map"></canvas>
+          <div class="preview-legend"><span>○ RAPIDS</span><span>✦ BACKWASH PUSH</span><span>▰ PLANK</span><span>● ROCK</span><span>● BUMPER</span></div>
         </section>
       </div>
 
