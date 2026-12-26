@@ -55,7 +55,7 @@ function createRoom(socket, name) {
     adminId: id,
     players: new Map([[id, player]]),
     phase: 'lobby',
-    settings: { flowMode: 'full', timeLimit: 180, boatType: 'raft' },
+    settings: { flowMode: 'full', timeLimit: 180, boatType: 'raft', hullLifeEnabled: true },
     thrusters: Array.from({ length: 4 }, (_, index) => ({
       id: String(index), name: `Thruster ${index + 1}`, ownerId: null,
       key: ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'][index],
@@ -105,6 +105,7 @@ function configure(room, payload) {
     room.settings = {
       flowMode: payload.settings.flowMode === 'rapids-only' ? 'rapids-only' : 'full',
       boatType,
+      hullLifeEnabled: payload.settings.hullLifeEnabled !== false,
       timeLimit: [120, 180, 240, 300].includes(Number(payload.settings.timeLimit)) ? Number(payload.settings.timeLimit) : room.settings.timeLimit,
     };
   }

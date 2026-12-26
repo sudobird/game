@@ -11,3 +11,4 @@
 .top-actions{display:flex;align-items:center;gap:18px}.top-actions>.quiet-button{padding:8px 10px;font-size:8px}
 @media(max-width:650px){.top-actions{gap:8px}.top-note{font-size:0}.top-note i{width:8px;height:8px}.top-actions>.quiet-button{padding:7px;font-size:7px}}
 .config-head{grid-template-columns:minmax(95px,1.05fr) minmax(100px,1.25fr) 72px}.config-head.longboat-config{grid-template-columns:minmax(85px,1fr) minmax(90px,1.1fr) minmax(62px,.72fr) minmax(62px,.72fr)}
+.hull-life-toggle{display:flex;align-items:center;gap:9px;width:max-content;margin:10px 0;padding:8px 10px;border:1px solid #d5e5d719;background:#0d1916;color:#9cb0a5;font:8px 'DM Mono',monospace;letter-spacing:.09em}.hull-life-toggle input{accent-color:#80ebc5;width:14px;height:14px;margin:0}.hull-life-toggle span{color:#80ebc5}

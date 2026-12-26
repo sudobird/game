@@ -2,12 +2,14 @@ import * as planck from 'planck';
 import { COURSE } from './shared/course.js';
 
 const SCALE = 100;
-const BOAT_RADIUS_PX = 31;
+const BOAT_RADIUS_PX = 23;
 const LONGBOAT_LENGTH_PX = 43.2;
 const LONGBOAT_WIDTH_PX = 18;
 const MAX_HULL_LIFE = 100;
 const WHIRLPOOL_PULL_RADIUS_PX = 155;
-const WHIRLPOOL_CORE_RADIUS_PX = 15;
+const WHIRLPOOL_CORE_RADIUS_PX = 12;
+const HULL_REPAIR_DELAY = 1.8;
+const HULL_REPAIR_RATE = 4;
 const FIXED_STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 8;
 const MAX_SPEED = 4.1;
@@ -114,6 +116,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
   const boatTypeOption = options.boatType === 'longboat' ? 'longboat' : 'raft';
   const seats = clamp(Math.floor(crewSize), boatTypeOption === 'longboat' ? 2 : MIN_CREW, MAX_CREW);
   const currentEnabled = options.flowMode !== 'rapids-only';
+  const hullLifeEnabled = options.hullLifeEnabled !== false;
   const timeLimitSeconds = clamp(Math.floor(Number(options.timeLimit) || 180), 60, 600);
   let world;
   let boat;
@@ -146,22 +149,22 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       const kind = hazard.kind === 'rock' ? 'whirlpool' : hazard.kind;
       const body = world.createBody({ type: moving ? 'kinematic' : 'static', position: worldPoint(hazard) });
       body.setUserData({ kind, id: hazard.id });
-      const dangerous = hazard.kind === 'spike';
-      const shape = hazard.kind === 'rock'
-        ? planck.Circle(WHIRLPOOL_PULL_RADIUS_PX / SCALE)
-        : hazard.kind === 'plank' || moving
-        ? planck.Box(hazard.length / (2 * SCALE), hazard.thickness / (2 * SCALE))
-        : hazard.kind === 'crate'
+      if (hazard.kind !== 'rock') {
+        const dangerous = hazard.kind === 'spike';
+        const shape = hazard.kind === 'plank' || moving
           ? planck.Box(hazard.length / (2 * SCALE), hazard.thickness / (2 * SCALE))
-          : hazard.kind === 'spike'
-            ? planck.Polygon([vec(0, -hazard.radius / SCALE), vec(hazard.radius / SCALE, hazard.radius / SCALE), vec(-hazard.radius / SCALE, hazard.radius / SCALE)])
-        : planck.Circle(hazard.radius / SCALE);
-      const fixture = body.createFixture(shape, {
-        isSensor: hazard.kind === 'rock',
-        friction: hazard.kind.includes('plank') || hazard.kind === 'crate' ? 0.68 : hazard.kind === 'backwash' ? 0.18 : 0.3,
-        restitution: dangerous ? 0.18 : hazard.kind.includes('plank') ? 0.48 : hazard.kind === 'backwash' ? 0.96 : 0.72,
-      });
-      fixture.setUserData({ kind, id: hazard.id });
+          : hazard.kind === 'crate'
+            ? planck.Box(hazard.length / (2 * SCALE), hazard.thickness / (2 * SCALE))
+            : hazard.kind === 'spike'
+              ? planck.Polygon([vec(0, -hazard.radius / SCALE), vec(hazard.radius / SCALE, hazard.radius / SCALE), vec(-hazard.radius / SCALE, hazard.radius / SCALE)])
+              : planck.Circle(hazard.radius / SCALE);
+        const fixture = body.createFixture(shape, {
+          isSensor: false,
+          friction: hazard.kind.includes('plank') || hazard.kind === 'crate' ? 0.68 : hazard.kind === 'backwash' ? 0.18 : 0.3,
+          restitution: dangerous ? 0.18 : hazard.kind.includes('plank') ? 0.48 : hazard.kind === 'backwash' ? 0.96 : 0.72,
+        });
+        fixture.setUserData({ kind, id: hazard.id });
+      }
       if (hazard.angle) body.setAngle(hazard.angle);
       hazardRecords.push({ ...hazard, kind, body });
     }
@@ -216,12 +219,13 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       if (!boatBody || status !== 'running') return;
       const otherBody = boatBody === fixtureA.getBody() ? fixtureB.getBody() : fixtureA.getBody();
       const collisionKind = hazard?.kind || otherBody.getUserData()?.kind;
-      if (collisionKind === 'whirlpool') return;
       if (!collisionKind || elapsed - lastImpactTime < .65) return;
       const damageByKind = { bank: 9, rock: 36, spike: 42, plank: 18, 'moving-plank': 20, crate: 17, bumper: 12, backwash: 8 };
       const speed = boatBody.getLinearVelocity().length();
-      hullLife = Math.max(0, hullLife - (damageByKind[collisionKind] || 10) - Math.min(8, speed * 1.5));
-      lastImpactTime = elapsed;
+      if (hullLifeEnabled) {
+        hullLife = Math.max(0, hullLife - (damageByKind[collisionKind] || 10) - Math.min(8, speed * 1.5));
+        lastImpactTime = elapsed;
+      }
       const p = screenPoint(boatBody.getPosition());
       impact = { id: ++impactId, kind: hullLife <= 0 ? 'wreck' : collisionKind, x: p.x, y: p.y, life: hullLife };
       if (collisionKind === 'backwash') {
@@ -230,7 +234,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       } else {
         boatBody.applyLinearImpulse(vec(-boatBody.getLinearVelocity().x * .08, -boatBody.getLinearVelocity().y * .08), boatBody.getWorldCenter(), true);
       }
-      if (hullLife <= 0) {
+      if (hullLifeEnabled && hullLife <= 0) {
         status = 'wrecked';
         avatarState.forEach((avatar) => { avatar.alive = false; avatar.thrusting = false; });
       }
@@ -255,7 +259,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
     const bankRatio = Math.abs(crossRiver) / (COURSE.riverWidth / 2);
     // Sustained contact along a bank wears the hull down even when it does
     // not produce a fresh Box2D begin-contact event on every frame.
-    if (Math.abs(crossRiver) >= COURSE.riverWidth / 2 + 36 && elapsed - lastImpactTime >= .65) {
+    if (hullLifeEnabled && Math.abs(crossRiver) >= COURSE.riverWidth / 2 + 36 && elapsed - lastImpactTime >= .65) {
       hullLife = Math.max(0, hullLife - 9 - Math.min(6, boat.getLinearVelocity().length()));
       lastImpactTime = elapsed;
       const p = screenPoint(boat.getPosition());
@@ -303,7 +307,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       const well = pitWell(zone);
       const dx = well.x - center.x, dy = well.y - center.y;
       const distance = Math.hypot(dx, dy);
-      const radius = 285;
+      const radius = 245;
       if (distance >= radius) continue;
       const envelope = 1 - distance / radius;
       const radialStrength = 0.12 + envelope * envelope * 2.25;
@@ -355,6 +359,9 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
     pushWaterAndThrust();
     world.step(FIXED_STEP, 8, 3);
     elapsed += FIXED_STEP;
+    if (status === 'running' && hullLifeEnabled && elapsed - lastImpactTime >= HULL_REPAIR_DELAY && hullLife < MAX_HULL_LIFE) {
+      hullLife = Math.min(MAX_HULL_LIFE, hullLife + FIXED_STEP * HULL_REPAIR_RATE);
+    }
     if (status === 'running') {
       const velocity = boat.getLinearVelocity();
       const speed = velocity.length();
@@ -406,7 +413,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       const worldPosition = screenPoint(boat.getWorldPoint(local));
       return { ...avatar, x: worldPosition.x, y: worldPosition.y };
     });
-    return {
+      return {
       status,
       progress: Math.round(progress * 1000) / 10,
       elapsed,
@@ -417,6 +424,7 @@ export function createSimulation(crewSize = MIN_CREW, options = {}) {
       boatType,
       hullLife,
       maxHullLife: MAX_HULL_LIFE,
+      hullLifeEnabled,
       avatars,
       hazards: hazardRecords.map(({ body, ...hazard }) => ({ ...hazard, ...(hazard.kind === 'moving-plank' ? screenPoint(body.getPosition()) : {}) })),
       impact,
