@@ -55,8 +55,11 @@ function createRoom(socket, name) {
     adminId: id,
     players: new Map([[id, player]]),
     phase: 'lobby',
-    settings: { flowMode: 'full', timeLimit: 180 },
-    thrusters: Array.from({ length: 3 }, (_, index) => ({ id: String(index), name: `Thruster ${index + 1}`, ownerId: null, key: null })),
+    settings: { flowMode: 'full', timeLimit: 180, boatType: 'raft' },
+    thrusters: Array.from({ length: 4 }, (_, index) => ({
+      id: String(index), name: `Thruster ${index + 1}`, ownerId: null,
+      key: ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'][index],
+    })),
     simulation: null,
     lastTick: Date.now(),
     lastBroadcast: 0,
@@ -83,21 +86,25 @@ function joinRoom(socket, message) {
 
 function configure(room, payload) {
   if (room.phase !== 'lobby' || !Array.isArray(payload.thrusters)) return;
-  const count = Math.max(3, Math.min(6, Math.floor(Number(payload.count) || payload.thrusters.length)));
+  const boatType = payload.settings?.boatType === 'longboat' ? 'longboat' : 'raft';
+  const count = Math.max(2, Math.min(6, Math.floor(Number(payload.count) || payload.thrusters.length)));
   room.thrusters = Array.from({ length: count }, (_, index) => {
     const input = payload.thrusters[index] || {};
     const ownerId = room.players.has(String(input.ownerId)) ? String(input.ownerId) : null;
     const key = ARROW_KEYS.has(input.key) ? input.key : null;
+    const keyBack = ARROW_KEYS.has(input.keyBack) ? input.keyBack : null;
     return {
       id: String(index),
       name: cleanText(input.name, `Thruster ${index + 1}`, 24),
       ownerId,
       key,
+      keyBack,
     };
   });
   if (payload.settings) {
     room.settings = {
       flowMode: payload.settings.flowMode === 'rapids-only' ? 'rapids-only' : 'full',
+      boatType,
       timeLimit: [120, 180, 240, 300].includes(Number(payload.settings.timeLimit)) ? Number(payload.settings.timeLimit) : room.settings.timeLimit,
     };
   }
@@ -105,20 +112,19 @@ function configure(room, payload) {
 }
 
 function startError(room) {
-  if (room.thrusters.length < 3 || room.thrusters.length > 6) return 'Choose between 3 and 6 thrusters.';
+  const minCrew = 2;
+  if (room.thrusters.length < minCrew || room.thrusters.length > 6) return `Choose between ${minCrew} and 6 ${room.settings.boatType === 'longboat' ? 'rowers' : 'thrusters'}.`;
   const counts = new Map();
-  const usedKeys = new Map();
   for (const thruster of room.thrusters) {
     if (!room.players.has(thruster.ownerId)) return `Assign ${thruster.name} to a player who is still in the room.`;
     if (!ARROW_KEYS.has(thruster.key)) return `Assign an arrow key to ${thruster.name}.`;
-    counts.set(thruster.ownerId, (counts.get(thruster.ownerId) || 0) + 1);
-    if (counts.get(thruster.ownerId) > 4) return 'A player can control at most four thrusters.';
-    const keys = usedKeys.get(thruster.ownerId) || new Set();
-    if (keys.has(thruster.key)) return `A player cannot use the same arrow key twice. Check ${thruster.name}.`;
-    keys.add(thruster.key);
-    usedKeys.set(thruster.ownerId, keys);
+    const controls = room.settings.boatType === 'longboat' ? [thruster.key, thruster.keyBack] : [thruster.key];
+    if (room.settings.boatType === 'longboat' && !ARROW_KEYS.has(thruster.keyBack)) return `Assign a reverse rowing key to ${thruster.name}.`;
+    counts.set(thruster.ownerId, (counts.get(thruster.ownerId) || 0) + controls.length);
+    if (counts.get(thruster.ownerId) > 4) return 'A player can control at most four arrow-key actions.';
   }
-  const requiredPlayers = Math.ceil(room.thrusters.length / 4);
+  const totalActions = room.settings.boatType === 'longboat' ? room.thrusters.length * 2 : room.thrusters.length;
+  const requiredPlayers = Math.ceil(totalActions / 4);
   if (counts.size < requiredPlayers) return `${room.thrusters.length} thrusters need at least ${requiredPlayers} players.`;
   return '';
 }
@@ -182,7 +188,14 @@ function handleRoomMessage(socket, message) {
     const index = Number(message.index);
     const thruster = room.thrusters[index];
     if (!thruster || thruster.ownerId !== playerId) return;
-    room.simulation.setThrust(index, message.pressed === true);
+    if (room.settings.boatType === 'longboat') {
+      const direction = message.direction === 'back' ? 'back' : 'forward';
+      if ((direction === 'forward' ? thruster.key : thruster.keyBack) !== message.key) return;
+      room.simulation.setStroke(index, direction, message.pressed === true);
+    } else {
+      if (thruster.key !== message.key) return;
+      room.simulation.setThrust(index, message.pressed === true);
+    }
     return;
   }
   if (message.type === 'raft:leave') socket.close(1000, 'left raft room');

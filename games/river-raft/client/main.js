@@ -7,6 +7,16 @@ const ARROW_KEYS = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'];
 const KEY_LABELS = { ArrowLeft: '← LEFT', ArrowUp: '↑ UP', ArrowRight: '→ RIGHT', ArrowDown: '↓ DOWN' };
 const $ = (id) => document.getElementById(id);
 const colorHex = (index) => `#${COLORS[index % COLORS.length].toString(16).padStart(6, '0')}`;
+const defaultCrew = (boatType, count) => Array.from({ length: count }, (_, index) => {
+  const longboat = boatType === 'longboat';
+  return {
+    id: String(index),
+    name: `${longboat ? 'Rower' : 'Thruster'} ${index + 1}`,
+    ownerId: null,
+    key: longboat ? 'ArrowUp' : ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'][index % 4],
+    keyBack: longboat ? 'ArrowDown' : null,
+  };
+});
 const formatClock = (seconds) => {
   const rounded = Math.max(0, Math.floor(seconds));
   return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
@@ -19,6 +29,7 @@ let roomState = null;
 let latestGameState = null;
 let adminDraft = [];
 const pressedThrusters = new Set();
+let finishOverlayTimer = null;
 
 function safeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -137,14 +148,23 @@ function handleSocketMessage(event) {
     $('reset-button').classList.add('hidden');
     if (!game.scene.isActive('RiverScene')) game.scene.start('RiverScene', { crewSize: roomState.thrusters.length });
     sceneRef?.setState(latestGameState);
-    $('finish-title').innerHTML = latestGameState.status === 'finished' ? 'Run<br /><em>complete.</em>' : latestGameState.status === 'timedout' ? 'Time<br /><em>is up.</em>' : 'Raft<br /><em>wrecked.</em>';
+    $('finish-title').innerHTML = latestGameState.status === 'finished' ? 'Run<br /><em>complete.</em>' : latestGameState.status === 'timedout' ? 'Time<br /><em>is up.</em>' : 'Boat<br /><em>wrecked.</em>';
     $('finish-copy').textContent = latestGameState.status === 'finished'
       ? `Finished in ${formatClock(latestGameState.elapsed)} with ${formatClock(latestGameState.timeLeft)} left on the ${formatClock(latestGameState.timeLimit)} clock.`
       : latestGameState.status === 'timedout'
         ? `The clock ran out after ${formatClock(latestGameState.elapsed)}. Reset the crew and try a quicker route.`
-        : `The run ended after ${formatClock(latestGameState.elapsed)}. The raft hit a rock or drifted fully into a marked side pit.`;
+        : `The run ended after ${formatClock(latestGameState.elapsed)}. Hull life ran out after collisions, or the boat dropped into a marked lava pit.`;
     $('again-button').classList.toggle('hidden', roomState.adminId !== myPlayerId);
-    $('finish-overlay').classList.remove('hidden');
+    if (latestGameState.status === 'wrecked' && $('finish-overlay').classList.contains('hidden')) {
+      if (!finishOverlayTimer) finishOverlayTimer = setTimeout(() => {
+        finishOverlayTimer = null;
+        if (roomState?.phase === 'finished') $('finish-overlay').classList.remove('hidden');
+      }, 1550);
+    } else {
+      if (finishOverlayTimer) clearTimeout(finishOverlayTimer);
+      finishOverlayTimer = null;
+      $('finish-overlay').classList.remove('hidden');
+    }
   } else {
     enterLobby();
     renderLobby();
@@ -175,6 +195,9 @@ function renderLobby() {
   if (isAdmin) {
     if (!adminDraft.length || adminDraft.length !== roomState.thrusters.length) adminDraft = roomState.thrusters.map((thruster) => ({ ...thruster }));
     $('thruster-count').value = String(adminDraft.length);
+    $('boat-type').value = roomState.settings?.boatType || 'raft';
+    $('thruster-count').querySelector('option[value="2"]').disabled = false;
+    $('crew-count-label').textContent = roomState.settings?.boatType === 'longboat' ? 'ROWERS' : 'THRUSTERS';
     $('flow-mode').value = roomState.settings?.flowMode || 'full';
     $('time-limit').value = String(roomState.settings?.timeLimit || 180);
     renderThrusterConfig();
@@ -192,12 +215,22 @@ function renderLobby() {
 
 function renderThrusterConfig() {
   const keyOptions = (selected) => `<option value="">CHOOSE</option>${ARROW_KEYS.map((key) => `<option value="${key}" ${selected === key ? 'selected' : ''}>${KEY_LABELS[key]}</option>`).join('')}`;
-  $('thruster-config').innerHTML = adminDraft.map((thruster, index) => `<div class="config-row" data-index="${index}"><label class="name-field"><i class="thruster-swatch" style="background:${colorHex(index)};color:${colorHex(index)}"></i><input class="thruster-name" maxlength="24" value="${safeText(thruster.name)}" aria-label="Thruster ${index + 1} name" /></label><select class="thruster-owner" aria-label="Thruster ${index + 1} player"><option value="">UNASSIGNED</option>${roomState.players.map((player) => `<option value="${player.id}" ${thruster.ownerId === player.id ? 'selected' : ''}>${safeText(player.name)}</option>`).join('')}</select><select class="thruster-key" aria-label="Thruster ${index + 1} arrow key">${keyOptions(thruster.key)}</select></div>`).join('');
+  const longboat = $('boat-type').value === 'longboat';
+  const configHead = $('thruster-config').previousElementSibling;
+  configHead?.classList.toggle('longboat-config', longboat);
+  if (configHead) {
+    const labels = configHead.querySelectorAll('span');
+    if (labels[2]) labels[2].textContent = longboat ? 'FORWARD' : 'KEY';
+    if (longboat && labels.length < 4) configHead.insertAdjacentHTML('beforeend', '<span>REVERSE</span>');
+    if (!longboat && labels.length > 3) labels[3].remove();
+  }
+  $('thruster-config').innerHTML = adminDraft.map((thruster, index) => `<div class="config-row ${longboat ? 'longboat-config' : ''}" data-index="${index}"><label class="name-field"><i class="thruster-swatch" style="background:${colorHex(index)};color:${colorHex(index)}"></i><input class="thruster-name" maxlength="24" value="${safeText(thruster.name)}" aria-label="${longboat ? 'Rower' : 'Thruster'} ${index + 1} name" /></label><select class="thruster-owner" aria-label="${longboat ? 'Rower' : 'Thruster'} ${index + 1} player"><option value="">UNASSIGNED</option>${roomState.players.map((player) => `<option value="${player.id}" ${thruster.ownerId === player.id ? 'selected' : ''}>${safeText(player.name)}</option>`).join('')}</select><select class="thruster-key" aria-label="${longboat ? 'Forward' : ''} arrow key">${keyOptions(thruster.key)}</select>${longboat ? `<select class="thruster-key-back" aria-label="Reverse arrow key">${keyOptions(thruster.keyBack)}</select>` : ''}</div>`).join('');
   $('thruster-config').querySelectorAll('.config-row').forEach((row) => {
     const index = Number(row.dataset.index);
     row.querySelector('.thruster-name').addEventListener('change', (event) => { adminDraft[index].name = event.target.value.trim() || `Thruster ${index + 1}`; sendConfiguration(); });
     row.querySelector('.thruster-owner').addEventListener('change', (event) => { adminDraft[index].ownerId = event.target.value || null; renderThrusterConfig(); sendConfiguration(); });
     row.querySelector('.thruster-key').addEventListener('change', (event) => { adminDraft[index].key = event.target.value || null; sendConfiguration(); });
+    row.querySelector('.thruster-key-back')?.addEventListener('change', (event) => { adminDraft[index].keyBack = event.target.value || null; sendConfiguration(); });
   });
 }
 
@@ -206,27 +239,38 @@ function sendConfiguration() {
     type: 'raft:configure',
     count: adminDraft.length,
     thrusters: adminDraft,
-    settings: { flowMode: $('flow-mode').value, timeLimit: Number($('time-limit').value) },
+    settings: { flowMode: $('flow-mode').value, timeLimit: Number($('time-limit').value), boatType: $('boat-type').value },
   });
 }
 
 function pressForKey(key, pressed) {
   if (roomState?.phase !== 'running') return;
-  const matches = roomState.thrusters.map((thruster, index) => ({ thruster, index })).filter(({ thruster }) => thruster.ownerId === myPlayerId && thruster.key === key);
+  const longboat = roomState.settings?.boatType === 'longboat';
+  const matches = roomState.thrusters.map((thruster, index) => ({ thruster, index }))
+    .flatMap(({ thruster, index }) => [
+      ...(thruster.ownerId === myPlayerId && thruster.key === key ? [{ index, direction: 'forward' }] : []),
+      ...(longboat && thruster.ownerId === myPlayerId && thruster.keyBack === key ? [{ index, direction: 'back' }] : []),
+    ]);
   if (!matches.length) return;
-  for (const { index } of matches) {
-    if (pressed && !pressedThrusters.has(index)) {
-      pressedThrusters.add(index);
-      sendSocket({ type: 'raft:input', index, pressed: true });
-    } else if (!pressed && pressedThrusters.has(index)) {
-      pressedThrusters.delete(index);
-      sendSocket({ type: 'raft:input', index, pressed: false });
+  for (const { index, direction } of matches) {
+    const token = `${index}:${direction}`;
+    if (pressed && !pressedThrusters.has(token)) {
+      pressedThrusters.add(token);
+      sendSocket({ type: 'raft:input', index, direction, key, pressed: true });
+    } else if (!pressed && pressedThrusters.has(token)) {
+      pressedThrusters.delete(token);
+      sendSocket({ type: 'raft:input', index, direction, key, pressed: false });
     }
   }
 }
 
 function releasePressed() {
-  for (const index of pressedThrusters) sendSocket({ type: 'raft:input', index, pressed: false });
+  for (const token of pressedThrusters) {
+    const [indexText, direction] = token.split(':');
+    const index = Number(indexText), thruster = roomState?.thrusters[index];
+    const key = direction === 'back' ? thruster?.keyBack : thruster?.key;
+    sendSocket({ type: 'raft:input', index, direction, key, pressed: false });
+  }
   pressedThrusters.clear();
 }
 
@@ -235,13 +279,25 @@ $('join-room').addEventListener('click', joinRoom);
 $('room-code-input').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
 $('room-code-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') joinRoom(); });
 $('thruster-count').addEventListener('change', (event) => {
-  const count = Number(event.target.value);
-  adminDraft = Array.from({ length: count }, (_, index) => adminDraft[index] || { id: String(index), name: `Thruster ${index + 1}`, ownerId: null, key: null });
+  const longboat = $('boat-type').value === 'longboat';
+  const count = Math.max(2, Number(event.target.value));
+  event.target.value = String(count);
+  adminDraft = Array.from({ length: count }, (_, index) => adminDraft[index] || defaultCrew(longboat ? 'longboat' : 'raft', index + 1)[index]);
+  $('crew-count-label').textContent = longboat ? 'ROWERS' : 'THRUSTERS';
   renderThrusterConfig();
   sendConfiguration();
 });
 $('flow-mode').addEventListener('change', sendConfiguration);
 $('time-limit').addEventListener('change', sendConfiguration);
+$('boat-type').addEventListener('change', () => {
+  const longboat = $('boat-type').value === 'longboat';
+  adminDraft = defaultCrew(longboat ? 'longboat' : 'raft', longboat ? 6 : 4);
+  $('thruster-count').querySelector('option[value="2"]').disabled = false;
+  $('thruster-count').value = String(adminDraft.length);
+  $('crew-count-label').textContent = longboat ? 'ROWERS' : 'THRUSTERS';
+  renderThrusterConfig();
+  sendConfiguration();
+});
 $('start-race').addEventListener('click', () => { $('room-error').textContent = ''; sendSocket({ type: 'raft:start' }); });
 $('again-button').addEventListener('click', () => { $('room-error').textContent = ''; sendSocket({ type: 'raft:restart' }); });
 $('reset-button').addEventListener('click', () => {
@@ -259,6 +315,7 @@ function openCoursePreview() {
 }
 $('open-preview').addEventListener('click', openCoursePreview);
 $('entry-preview').addEventListener('click', openCoursePreview);
+$('global-preview').addEventListener('click', openCoursePreview);
 $('close-preview').addEventListener('click', () => $('preview-overlay').classList.add('hidden'));
 window.addEventListener('resize', () => {
   if (roomState?.phase === 'lobby') drawCoursePreview($('course-preview'));
@@ -413,6 +470,17 @@ function drawCoursePreview(canvas, expanded = false) {
     context.lineWidth = 12;
     context.stroke();
   }
+  for (const zone of COURSE.pitZones) {
+    const point = sample((zone.start + zone.end) / 2);
+    const side = zone.side === 'right' ? 1 : -1;
+    const offset = COURSE.riverWidth / 2 + 45;
+    const x = point.x + point.tangentY * offset * side;
+    const y = point.y - point.tangentX * offset * side;
+    context.beginPath(); context.arc(x, y, 245, 0, Math.PI * 2); context.fillStyle = 'rgba(255,70,25,.2)'; context.fill();
+    context.beginPath(); context.arc(x, y, 112, 0, Math.PI * 2); context.strokeStyle = '#ff6c2f'; context.lineWidth = 14; context.stroke();
+    context.beginPath(); context.arc(x, y, 15, 0, Math.PI * 2); context.fillStyle = '#08090d'; context.fill();
+    context.beginPath(); context.arc(x, y, 18, 0, Math.PI * 2); context.strokeStyle = '#ffd36a'; context.lineWidth = 6; context.stroke();
+  }
   for (const rapid of COURSE.rapids) {
     context.beginPath();
     context.fillStyle = '#c7fff0';
@@ -427,16 +495,38 @@ function drawCoursePreview(canvas, expanded = false) {
     context.stroke();
   }
   for (const hazard of COURSE.hazards) {
-    if (hazard.kind === 'plank') {
+    if (hazard.kind === 'plank' || hazard.kind === 'moving-plank') {
       context.save();
       context.translate(hazard.x, hazard.y);
       context.rotate(hazard.angle);
-      context.fillStyle = '#603c27';
+      context.fillStyle = hazard.kind === 'moving-plank' ? '#cb7940' : '#603c27';
       context.fillRect(-hazard.length / 2, -hazard.thickness / 2, hazard.length, hazard.thickness);
       context.strokeStyle = '#d39a62';
       context.lineWidth = 5;
       context.strokeRect(-hazard.length / 2, -hazard.thickness / 2, hazard.length, hazard.thickness);
       context.restore();
+      continue;
+    }
+    if (hazard.kind === 'crate') {
+      context.save(); context.translate(hazard.x, hazard.y); context.rotate(hazard.angle);
+      context.fillStyle = '#9b7048'; context.strokeStyle = '#ead19b'; context.lineWidth = 5;
+      context.fillRect(-hazard.length / 2, -hazard.thickness / 2, hazard.length, hazard.thickness);
+      context.strokeRect(-hazard.length / 2, -hazard.thickness / 2, hazard.length, hazard.thickness);
+      context.restore(); continue;
+    }
+    if (hazard.kind === 'spike') {
+      context.beginPath(); context.moveTo(hazard.x, hazard.y - hazard.radius); context.lineTo(hazard.x + hazard.radius, hazard.y + hazard.radius * .7); context.lineTo(hazard.x - hazard.radius, hazard.y + hazard.radius * .7); context.closePath();
+      context.fillStyle = '#aeb7a9'; context.fill(); context.strokeStyle = '#f1f5df'; context.lineWidth = 5; context.stroke(); continue;
+    }
+    if (hazard.kind === 'rock') {
+      const r = 72;
+      context.beginPath(); context.arc(hazard.x, hazard.y, r, 0, Math.PI * 2); context.fillStyle = '#123a3b'; context.fill();
+      context.beginPath(); context.arc(hazard.x, hazard.y, r * .78, 0, Math.PI * 2); context.strokeStyle = '#64d5ca'; context.lineWidth = 8; context.stroke();
+      for (let arm = 0; arm < 3; arm++) {
+        context.beginPath(); context.arc(hazard.x, hazard.y, r * (.55 + arm * .12), arm * 2.1, arm * 2.1 + 3.5); context.strokeStyle = '#b5f6e8'; context.lineWidth = 5; context.stroke();
+      }
+      context.beginPath(); context.arc(hazard.x, hazard.y, 15, 0, Math.PI * 2); context.fillStyle = '#02070a'; context.fill();
+      context.beginPath(); context.arc(hazard.x, hazard.y, 19, 0, Math.PI * 2); context.strokeStyle = '#ffba50'; context.lineWidth = 5; context.stroke();
       continue;
     }
     const radius = hazard.radius || 36;
@@ -470,7 +560,7 @@ function drawCoursePreview(canvas, expanded = false) {
   if (expanded) {
     context.fillStyle = '#a9beb0';
     context.font = '11px DM Mono, monospace';
-    context.fillText('LONG RUN · 7 RAPIDS · 26 HAZARDS', 16, height - 14);
+    context.fillText('LONG RUN · 7 RAPIDS · 29 HAZARDS', 16, height - 14);
   }
 }
 
@@ -478,7 +568,7 @@ class RiverScene extends Phaser.Scene {
   constructor() { super('RiverScene'); }
 
   init(data) {
-    this.crewSize = Math.max(3, Math.min(6, Number(data.crewSize) || 3));
+    this.crewSize = Math.max(2, Math.min(6, Number(data.crewSize) || 2));
     this.lastState = latestGameState;
     sceneRef = this;
   }
@@ -489,7 +579,11 @@ class RiverScene extends Phaser.Scene {
     this.drawCourse();
     this.flowFx = this.add.graphics().setDepth(2.5);
     this.hellFx = this.add.graphics().setDepth(2.7);
+    this.whirlpoolFx = this.add.graphics().setDepth(3.2);
     this.raft = this.add.graphics().setDepth(20);
+    this.impactFx = this.add.graphics().setDepth(26);
+    this.movingPlankFx = this.add.graphics().setDepth(10);
+    this.impactSeen = 0;
     this.createThrusterTags();
     this.cameraTarget = this.add.zone(COURSE.start.x, COURSE.start.y, 2, 2);
     this.cameraTarget.setDepth(0);
@@ -571,16 +665,25 @@ class RiverScene extends Phaser.Scene {
         points.push({ x: point.x + Math.sin(point.angle) * offset * side, y: point.y - Math.cos(point.angle) * offset * side });
       }
       if (points.length > 1) {
-        pits.lineStyle(78, 0x651b1b, .92); strokePath(pits, points);
-        pits.lineStyle(48, 0xe4471d, .95); strokePath(pits, points);
-        pits.lineStyle(19, 0xffa13d, 1); strokePath(pits, points);
-        pits.lineStyle(4, 0xffe28a, .9); strokePath(pits, points);
+        pits.lineStyle(106, 0x180e13, 1); strokePath(pits, points);
+        pits.lineStyle(88, 0x50131a, 1); strokePath(pits, points);
+        pits.lineStyle(63, 0xc42b17, 1); strokePath(pits, points);
+        pits.lineStyle(38, 0xff5a1e, 1); strokePath(pits, points);
+        pits.lineStyle(16, 0xffbf45, 1); strokePath(pits, points);
+        for (const point of points.filter((_, index) => index % 4 === 0)) {
+          pits.fillStyle(0xffe778, .9).fillCircle(point.x, point.y, 5);
+          pits.fillStyle(0xff5522, .8).fillCircle(point.x + 12, point.y - 9, 3);
+        }
+        const center = points[Math.floor(points.length / 2)];
+        this.add.text(center.x - 36, center.y - 13, 'SINK CORE', { fontFamily: 'DM Mono, monospace', fontSize: '10px', color: '#fff0c3', stroke: '#55120e', strokeThickness: 5 }).setDepth(4);
       }
     }
 
     const scenery = this.add.graphics().setDepth(3);
     for (const hazard of COURSE.hazards) {
-      if (hazard.kind === 'backwash') {
+      if (hazard.kind === 'moving-plank') {
+        // Rendered from authoritative physics snapshots as it swings.
+      } else if (hazard.kind === 'backwash') {
         drawBackwash(scenery, hazard);
       } else if (hazard.kind === 'plank') {
         drawPlank(scenery, hazard);
@@ -590,6 +693,23 @@ class RiverScene extends Phaser.Scene {
         scenery.fillStyle(0xb8d84f, 1).fillCircle(hazard.x, hazard.y, hazard.radius);
         scenery.lineStyle(4, 0xf2ff9c, .9).strokeCircle(hazard.x, hazard.y, hazard.radius - 4);
         scenery.fillStyle(0x4f6932, .8).fillCircle(hazard.x, hazard.y, hazard.radius * .37);
+      } else if (hazard.kind === 'crate') {
+        scenery.fillStyle(0x101711, .5).fillRect(hazard.x - hazard.length / 2 + 7, hazard.y - hazard.thickness / 2 + 8, hazard.length, hazard.thickness);
+        const corners = [
+          [hazard.x - hazard.length / 2, hazard.y - hazard.thickness / 2], [hazard.x + hazard.length / 2, hazard.y - hazard.thickness / 2],
+          [hazard.x + hazard.length / 2, hazard.y + hazard.thickness / 2], [hazard.x - hazard.length / 2, hazard.y + hazard.thickness / 2],
+        ].map(([px, py]) => { const dx = px - hazard.x, dy = py - hazard.y; return [hazard.x + dx * Math.cos(hazard.angle) - dy * Math.sin(hazard.angle), hazard.y + dx * Math.sin(hazard.angle) + dy * Math.cos(hazard.angle)]; });
+        const points = corners.map(([x, y]) => ({ x, y }));
+        scenery.fillStyle(0x755038, 1).fillPoints(points, true).lineStyle(4, 0xd7a16a, 1).strokePoints(points, true);
+        scenery.lineStyle(3, 0x3c2b20, .9).lineBetween(corners[0][0], corners[0][1], corners[2][0], corners[2][1]).lineBetween(corners[1][0], corners[1][1], corners[3][0], corners[3][1]);
+      } else if (hazard.kind === 'spike') {
+        const r = hazard.radius;
+        scenery.fillStyle(0x101711, .55).fillTriangle(hazard.x - r - 4, hazard.y + 8, hazard.x + 5, hazard.y - r - 8, hazard.x + r + 4, hazard.y + 8);
+        scenery.fillStyle(0x838b80, 1).fillTriangle(hazard.x - r, hazard.y + r * .72, hazard.x, hazard.y - r, hazard.x + r, hazard.y + r * .72);
+        scenery.fillStyle(0xd2d9c7, 1).fillTriangle(hazard.x - r * .42, hazard.y + 6, hazard.x, hazard.y - r * .76, hazard.x + r * .34, hazard.y + 6);
+        scenery.lineStyle(3, 0xeff8dd, .75).lineBetween(hazard.x, hazard.y - r, hazard.x + r, hazard.y + r * .72).lineBetween(hazard.x + r, hazard.y + r * .72, hazard.x - r, hazard.y + r * .72);
+      } else if (hazard.kind === 'rock') {
+        // Drawn as a live whirlpool in updateRiverFx.
       } else {
         scenery.fillStyle(0x07100f, .5).fillCircle(hazard.x + 7, hazard.y + 8, hazard.radius + 11);
         scenery.fillStyle(0x3d4d4b, 1).fillCircle(hazard.x, hazard.y, hazard.radius + 3);
@@ -629,6 +749,13 @@ class RiverScene extends Phaser.Scene {
     return { x: a.x + dx * ratio, y: a.y + dy * ratio, angle: Math.atan2(dy, dx) };
   }
 
+  pitWell(zone) {
+    const point = this.pointAlongFlow((zone.start + zone.end) * .5 * this.flowLength);
+    const side = zone.side === 'right' ? 1 : -1;
+    const offset = COURSE.riverWidth / 2 + 45;
+    return { x: point.x + Math.sin(point.angle) * offset * side, y: point.y - Math.cos(point.angle) * offset * side, side };
+  }
+
   updateRiverFx(time) {
     const flow = this.flowFx;
     flow.clear();
@@ -657,6 +784,38 @@ class RiverScene extends Phaser.Scene {
       }
     }
 
+    const whirlpools = this.whirlpoolFx;
+    whirlpools.clear();
+    for (const [index, hazard] of COURSE.hazards.entries()) {
+      if (hazard.kind !== 'rock') continue;
+      const x = hazard.x, y = hazard.y;
+      const pulse = .5 + .5 * Math.sin(time * .004 + index * 1.7);
+      const radius = 130 + pulse * 10;
+      whirlpools.fillStyle(0x063033, .65).fillCircle(x, y, radius);
+      whirlpools.lineStyle(8, 0x2b7776, .85).strokeCircle(x, y, radius - 6);
+      whirlpools.lineStyle(4, 0x71d7cc, .68).strokeCircle(x, y, radius * .72);
+      whirlpools.lineStyle(3, 0xc6fff1, .44).strokeCircle(x, y, radius * .45);
+      for (let arm = 0; arm < 6; arm++) {
+        const points = [];
+        const phase = arm * Math.PI / 3 - time * .0012;
+        for (let step = 0; step <= 15; step++) {
+          const t = step / 15;
+          const r = radius * (.93 - t * .79);
+          const angle = phase + t * 4.2;
+          points.push({ x: x + Math.cos(angle) * r, y: y + Math.sin(angle) * r });
+        }
+        whirlpools.lineStyle(arm % 2 ? 4 : 6, arm % 2 ? 0x9cf0e2 : 0x56bdb4, .78);
+        strokePath(whirlpools, points);
+        const tip = points[13];
+        drawArrow(whirlpools, tip.x, tip.y, Math.atan2(y - tip.y, x - tip.x), 0xe4fff7, .55);
+      }
+      whirlpools.fillStyle(0x03171b, .96).fillCircle(x, y, 28);
+      whirlpools.lineStyle(6, 0x5fcac1, .85).strokeCircle(x, y, 22);
+      whirlpools.fillStyle(0x010508, 1).fillCircle(x, y, 14);
+      whirlpools.lineStyle(2, 0xffbf5b, .9).strokeCircle(x, y, 16);
+      whirlpools.fillStyle(0xeafff9, .7).fillCircle(x + Math.cos(time * .002 + index) * 8, y + Math.sin(time * .002 + index) * 8, 2.5);
+    }
+
     const hell = this.hellFx;
     hell.clear();
     for (let index = 3; index < this.flowSamples.length - 3; index += 15) {
@@ -677,6 +836,32 @@ class RiverScene extends Phaser.Scene {
         hell.fillStyle(0xff491d, .3 + .4 * flicker).fillTriangle(bx - ny * 8, by + nx * 8, bx + ny * 8, by - nx * 8, tx, ty);
         hell.fillStyle(0xffd05a, .45 + .4 * flicker).fillTriangle(bx - ny * 3, by + nx * 3, bx + ny * 3, by - nx * 3, tx, ty);
       }
+    }
+    for (const [wellIndex, zone] of COURSE.pitZones.entries()) {
+      const well = this.pitWell(zone);
+      const pulse = .5 + .5 * Math.sin(time * .003 + wellIndex * 1.8);
+      const radius = 245 + pulse * 25;
+      hell.fillStyle(0x76171b, .18 + pulse * .1).fillCircle(well.x, well.y, radius);
+      hell.lineStyle(17 + pulse * 7, 0xff3c1c, .2 + pulse * .18).strokeCircle(well.x, well.y, radius - 17);
+      hell.lineStyle(5, 0xffad48, .55 + pulse * .3).strokeCircle(well.x, well.y, radius - 34);
+      for (let arm = 0; arm < 8; arm++) {
+        const points = [];
+        const phase = arm * Math.PI / 4 + time * .00085 * well.side;
+        for (let step = 0; step <= 16; step++) {
+          const t = step / 16;
+          const r = radius * (.95 - t * .82);
+          const angle = phase + t * 3.4 * well.side;
+          points.push({ x: well.x + Math.cos(angle) * r, y: well.y + Math.sin(angle) * r });
+        }
+        hell.lineStyle(arm % 2 ? 4 : 6, arm % 2 ? 0x71dcd2 : 0xff9a3b, arm % 2 ? .57 : .72);
+        strokePath(hell, points);
+        const arrowPoint = points[13];
+        drawArrow(hell, arrowPoint.x, arrowPoint.y, Math.atan2(well.y - arrowPoint.y, well.x - arrowPoint.x), 0xe6fff5, .7);
+      }
+      hell.fillStyle(0x180b12, .9).fillCircle(well.x, well.y, 30 + pulse * 3);
+      hell.lineStyle(8, 0xff4b20, .88).strokeCircle(well.x, well.y, 23 + pulse * 2);
+      hell.fillStyle(0x030509, .98).fillCircle(well.x, well.y, 14 + pulse * 2);
+      hell.lineStyle(3, 0xffd36a, .75).strokeCircle(well.x, well.y, 17 + pulse * 2);
     }
   }
 
@@ -701,7 +886,13 @@ class RiverScene extends Phaser.Scene {
     this.lastState = state;
     this.updateRiverFx(this.time.now);
     this.cameraTarget.setPosition(state.boat.x, state.boat.y);
+    this.raft.setVisible(true);
     this.renderRaft(state);
+    this.renderMovingPlank(state);
+    if (state.impact && state.impact.id !== this.impactSeen) {
+      this.impactSeen = state.impact.id;
+      this.impactData = { ...state.impact, start: this.time.now, dead: state.status === 'wrecked' };
+    }
     this.positionThrusterTags(state);
     this.updateHud(state);
   }
@@ -729,7 +920,8 @@ class RiverScene extends Phaser.Scene {
       const tag = this.thrusterTags[index];
       if (!tag) return;
       const angle = Math.atan2(avatar.y - state.boat.y, avatar.x - state.boat.x);
-      tag.container.setPosition(state.boat.x + Math.cos(angle) * 71, state.boat.y + Math.sin(angle) * 71);
+      const tagRadius = state.boatType === 'longboat' ? 27 : 71;
+      tag.container.setPosition(state.boat.x + Math.cos(angle) * tagRadius, state.boat.y + Math.sin(angle) * tagRadius);
       tag.container.setAlpha(avatar.alive ? 1 : .55);
     });
   }
@@ -738,12 +930,104 @@ class RiverScene extends Phaser.Scene {
     if (!this.lastState) return;
     this.updateRiverFx(this.time.now);
     this.cameraTarget.setPosition(this.lastState.boat.x, this.lastState.boat.y);
+    this.updateImpactFx();
+  }
+
+  renderMovingPlank(state) {
+    this.movingPlankFx.clear();
+    const hazard = state.hazards?.find((item) => item.kind === 'moving-plank');
+    if (hazard) drawPlank(this.movingPlankFx, hazard);
+  }
+
+  updateImpactFx() {
+    const g = this.impactFx;
+    g.clear();
+    if (!this.impactData) return;
+    const age = (this.time.now - this.impactData.start) / 1000;
+    if (this.impactData.kind === 'pit' || this.impactData.kind === 'whirlpool') {
+      if (age > 1.8) { this.raft.setVisible(false); this.impactData = null; return; }
+      this.raft.setVisible(age < 1.15);
+      const { x, y } = this.impactData;
+      const fade = Math.max(.15, 1 - age / 2.1);
+      const core = Math.min(24, 4 + age * 21);
+      g.fillStyle(0x50131b, .45 * fade).fillCircle(x, y, 58 + age * 18);
+      g.lineStyle(9, 0x4bd0c7, .65 * fade).strokeCircle(x, y, 54 + age * 17);
+      g.lineStyle(5, 0xff6826, .88 * fade).strokeCircle(x, y, 38 + age * 15);
+      for (let arm = 0; arm < 7; arm++) {
+        const points = [];
+        const phase = arm * Math.PI * 2 / 7 - age * 5;
+        for (let step = 0; step <= 10; step++) {
+          const t = step / 10;
+          const radius = 54 * (1 - t) + core;
+          const angle = phase + t * 3.2;
+          points.push({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius });
+        }
+        g.lineStyle(4, arm % 2 ? 0x77eee1 : 0xffa144, .9 * fade);
+        strokePath(g, points);
+      }
+      g.fillStyle(0x080910, .98).fillCircle(x, y, core);
+      g.lineStyle(3, 0xffd36a, .88 * fade).strokeCircle(x, y, core + 4);
+      return;
+    }
+    this.raft.setVisible(true);
+    if (age > (this.impactData.dead ? 1.8 : .72)) { this.impactData = null; return; }
+    const { x, y, dead } = this.impactData;
+    const fade = Math.max(0, 1 - age / (dead ? 1.8 : .72));
+    if (dead) {
+      g.fillStyle(0x200b13, .6 * fade).fillCircle(x, y, 88 + age * 28);
+      for (let i = 0; i < 14; i++) {
+        const angle = i * Math.PI * 2 / 14 + age * .5;
+        const inner = 12 + age * 55, outer = inner + 22 + (i % 3) * 8;
+        const ix = x + Math.cos(angle) * inner, iy = y + Math.sin(angle) * inner;
+        const ox = x + Math.cos(angle) * outer, oy = y + Math.sin(angle) * outer;
+        g.lineStyle(6 - age * 2, i % 2 ? 0xffe16a : 0xff4b1d, fade).lineBetween(ix, iy + 8, ox, oy - 8);
+        g.fillStyle(0xffa53f, fade).fillTriangle(ox, oy - 9, ox - 7, oy + 6, ox + 7, oy + 6);
+      }
+      g.lineStyle(5, 0xffcb62, .9 * fade).strokeCircle(x, y, 40 + age * 60);
+    } else {
+      g.lineStyle(8 * fade, 0xe7fff9, .85 * fade).strokeCircle(x, y, 13 + age * 70);
+      g.lineStyle(4 * fade, 0x55d6d0, .8 * fade).strokeCircle(x, y, 24 + age * 88);
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4 + age;
+        const r = 20 + age * 90;
+        g.fillStyle(0xeaffff, fade).fillCircle(x + Math.cos(a) * r, y + Math.sin(a) * r, 3 + fade * 3);
+      }
+    }
   }
 
   renderRaft(state) {
     const g = this.raft;
     g.clear();
     const { x, y, angle } = state.boat;
+    if (state.boatType === 'longboat') {
+      const local = [[-21.6, -7.2], [-16.8, -9], [15, -9], [21.6, 0], [15, 9], [-16.8, 9], [-21.6, 7.2]];
+      const world = local.map(([lx, ly]) => ({ x: x + lx * Math.cos(angle) - ly * Math.sin(angle), y: y + lx * Math.sin(angle) + ly * Math.cos(angle) }));
+      g.fillStyle(0x03100e, .45).fillEllipse(x + 1.2, y + 2.4, 53, 22);
+      g.fillStyle(0x463121, 1).fillPoints(world, true);
+      g.lineStyle(5, 0x2c2119, 1).strokePoints(world, true);
+      g.lineStyle(3, 0xe2b979, .95).strokePoints(world, true);
+      const inner = [[-15.6, -4.2], [12, -4.2], [16.8, 0], [12, 4.2], [-15.6, 4.2]].map(([lx, ly]) => ({ x: x + lx * Math.cos(angle) - ly * Math.sin(angle), y: y + lx * Math.sin(angle) + ly * Math.cos(angle) }));
+      g.fillStyle(0x9c6a3f, 1).fillPoints(inner, true);
+      g.lineStyle(1.5, 0xf3d49a, .75).lineBetween(x - Math.cos(angle) * 14, y - Math.sin(angle) * 14, x + Math.cos(angle) * 14, y + Math.sin(angle) * 14);
+      g.fillStyle(0xe5c087, 1).fillCircle(x + Math.cos(angle) * 20, y + Math.sin(angle) * 20, 2.2);
+      state.avatars.forEach((avatar, index) => {
+        const color = COLORS[index % COLORS.length];
+        const side = index % 2 ? 1 : -1;
+        const outX = -Math.sin(angle) * side, outY = Math.cos(angle) * side;
+        if (avatar.thrusting && avatar.alive) {
+          const strokeSign = avatar.stroke === 'back' ? -1 : 1;
+          const alongX = Math.cos(angle) * strokeSign, alongY = Math.sin(angle) * strokeSign;
+          g.lineStyle(2, 0x442d20, 1).lineBetween(avatar.x - alongX * 3, avatar.y - alongY * 3, avatar.x + alongX * 10 + outX * 8.5, avatar.y + alongY * 10 + outY * 8.5);
+          g.fillStyle(0xa9f6ea, .48).fillEllipse(avatar.x + outX * 11 + alongX * 8.5, avatar.y + outY * 11 + alongY * 8.5, 8, 3);
+        } else {
+          g.lineStyle(1.5, 0x523c2a, .9).lineBetween(avatar.x, avatar.y, avatar.x + outX * 8.5, avatar.y + outY * 8.5);
+        }
+        g.lineStyle(1, 0x17231e, 1).strokeCircle(avatar.x, avatar.y, 4);
+        g.fillStyle(avatar.alive ? color : 0x5d6860, 1).fillCircle(avatar.x, avatar.y, 3);
+        g.fillStyle(0x17302a, 1).fillCircle(avatar.x + Math.cos(angle) * 1.1, avatar.y + Math.sin(angle) * 1.1, .8);
+      });
+      return;
+    }
     const radius = 33;
     g.fillStyle(0x03100e, .42).fillEllipse(x + 4, y + 7, radius * 2.25, radius * 1.62);
     g.fillStyle(0x95613c, 1).fillCircle(x, y, radius + 5);
@@ -793,9 +1077,15 @@ class RiverScene extends Phaser.Scene {
     updateCrewList(state.avatars, roomState?.thrusters || [], roomState?.players || []);
     const totalSeconds = Math.ceil(state.timeLeft ?? Math.max(0, (state.timeLimit || 180) - state.elapsed));
     $('timer-value').textContent = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
-    if (state.status === 'wrecked') $('run-label').textContent = 'HAZARD HIT · CREW OUT';
+    const life = Math.max(0, Math.min(100, Number(state.hullLife ?? 100)));
+    $('life-value').textContent = `${Math.ceil(life)}%`;
+    $('life-bar').style.width = `${life}%`;
+    $('life-bar').style.backgroundColor = life > 60 ? '#80ebc5' : life > 30 ? '#f2c35d' : '#ff7775';
+    $('life-value').style.color = life > 60 ? '#80ebc5' : life > 30 ? '#f2c35d' : '#ff7775';
+    if (state.status === 'wrecked') $('run-label').textContent = state.impact?.kind === 'pit' ? 'LAVA DROP · CREW OUT' : 'HULL DESTROYED · CREW OUT';
     else if (state.status === 'finished') $('run-label').textContent = 'FINISH CROSSED';
     else if (state.status === 'timedout') $('run-label').textContent = 'TIME EXPIRED · CREW OUT';
+    else if (life <= 30) $('run-label').textContent = 'HULL CRITICAL · PROTECT THE BOAT';
     else if (state.flow?.rapid > .12) $('run-label').textContent = 'WHITEWATER · HOLD YOUR LINE';
     else if (roomState?.settings?.flowMode === 'rapids-only') $('run-label').textContent = 'RAPIDS ONLY · THRUST TO MOVE';
     else $('run-label').textContent = 'CURRENT RUNNING · CREW ON BOARD';

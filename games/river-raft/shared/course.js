@@ -92,6 +92,9 @@ export const COURSE = {
     { id: 'bend-plank', x: 1080, y: 690, length: 170, thickness: 25, angle: 1.95, kind: 'plank' },
     { id: 'oxbow-plank', x: 490, y: 1330, length: 164, thickness: 24, angle: 1.90, kind: 'plank' },
     { id: 'backwash-plank', x: 1045, y: 1888, length: 174, thickness: 25, angle: 1.20, kind: 'plank' },
+    { id: 'square-drum', x: 610, y: 950, length: 58, thickness: 58, angle: 0.35, kind: 'crate' },
+    { id: 'sharp-stone', x: 1055, y: 1435, radius: 42, kind: 'spike' },
+    { id: 'swing-plank', x: 1050, y: 485, length: 174, thickness: 25, angle: 2.15, moveAngle: 2.15, travel: 82, period: 3.8, phase: 0.35, kind: 'moving-plank' },
   ],
   rapids: [
     { x: 1040, y: 520, radius: 150, push: 0.56, angle: 1.05 },
